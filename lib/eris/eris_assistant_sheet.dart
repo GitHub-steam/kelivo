@@ -3,7 +3,6 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../core/providers/settings_provider.dart';
 import '../icons/lucide_adapter.dart';
@@ -91,6 +90,7 @@ class _ErisAssistantContentState extends State<_ErisAssistantContent> {
   String? _error;
   bool _loading = false;
   bool _saving = false;
+  bool _syncingModels = false;
   bool _editingKey = false;
 
   @override
@@ -174,12 +174,30 @@ class _ErisAssistantContentState extends State<_ErisAssistantContent> {
         ErisBrand.providerKey,
         defaultName: ErisBrand.providerKey,
       );
+      final effectiveBaseUrl = current.baseUrl.trim().isEmpty
+          ? ErisBrand.apiBaseUrl
+          : current.baseUrl;
+      List<String> syncedModels = current.models.isNotEmpty
+          ? current.models
+          : ErisBrand.defaultModels;
+      var syncedFromServer = false;
+      try {
+        final fetched = await ErisKeyService.fetchAvailableModels(
+          raw,
+          baseUrl: effectiveBaseUrl,
+        );
+        if (fetched.isNotEmpty) {
+          syncedModels = fetched;
+          syncedFromServer = true;
+        }
+      } catch (_) {}
+
+      if (!mounted) return;
       final updated = current.copyWith(
         enabled: true,
         apiKey: raw,
-        baseUrl: current.baseUrl.trim().isEmpty
-            ? ErisBrand.apiBaseUrl
-            : current.baseUrl,
+        baseUrl: effectiveBaseUrl,
+        models: syncedModels,
         balanceEnabled: true,
         balanceMethod: 'POST',
         balanceApiPath: ErisBrand.balanceApiUrl,
@@ -190,11 +208,13 @@ class _ErisAssistantContentState extends State<_ErisAssistantContent> {
       await settings.setProviderConfig(ErisBrand.providerKey, updated);
       await ErisTtsSync.syncWithApiKey(settings, raw);
       if (settings.currentModelProvider == null ||
-          settings.currentModelId == null) {
-        await settings.setCurrentModel(
-          ErisBrand.providerKey,
-          ErisBrand.defaultModelId,
-        );
+          settings.currentModelId == null ||
+          (syncedFromServer &&
+              !syncedModels.contains(settings.currentModelId))) {
+        final preferred = syncedModels.contains(ErisBrand.defaultModelId)
+            ? ErisBrand.defaultModelId
+            : syncedModels.first;
+        await settings.setCurrentModel(ErisBrand.providerKey, preferred);
       }
       // 触发顶栏与模型列表余额即时刷新
       try {
@@ -209,7 +229,9 @@ class _ErisAssistantContentState extends State<_ErisAssistantContent> {
       });
       showAppSnackBar(
         context,
-        message: '令牌验证成功！当前余额：${snap.balanceLabel}',
+        message: syncedFromServer
+            ? '令牌验证成功！余额 ${snap.balanceLabel}，已同步 ${syncedModels.length} 个模型'
+            : '令牌验证成功！当前余额：${snap.balanceLabel}',
         type: NotificationType.success,
       );
     } catch (e) {
@@ -223,15 +245,48 @@ class _ErisAssistantContentState extends State<_ErisAssistantContent> {
     }
   }
 
-  Future<void> _openUrl(String url) async {
-    final uri = Uri.parse(url);
+  Future<void> _syncModels(String apiKey, String baseUrl) async {
+    final trimmed = apiKey.trim();
+    if (trimmed.isEmpty || _syncingModels) return;
+    setState(() {
+      _syncingModels = true;
+      _error = null;
+    });
     try {
-      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-        await launchUrl(uri, mode: LaunchMode.platformDefault);
-      }
-    } catch (_) {
-      await launchUrl(uri);
+      final fetched = await ErisKeyService.fetchAvailableModels(
+        trimmed,
+        baseUrl: baseUrl,
+      );
+      if (!mounted) return;
+      final settings = context.read<SettingsProvider>();
+      final current = settings.getProviderConfig(
+        ErisBrand.providerKey,
+        defaultName: ErisBrand.providerKey,
+      );
+      await settings.setProviderConfig(
+        ErisBrand.providerKey,
+        current.copyWith(models: fetched),
+      );
+      if (!mounted) return;
+      setState(() => _syncingModels = false);
+      showAppSnackBar(
+        context,
+        message: '模型列表已更新，共 ${fetched.length} 个可用模型',
+        type: NotificationType.success,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e.toString().replaceFirst('Exception: ', '');
+      setState(() {
+        _syncingModels = false;
+        _error = msg;
+      });
+      showAppSnackBar(context, message: msg, type: NotificationType.error);
     }
+  }
+
+  Future<void> _openUrl(String url, {bool externalOnly = false}) {
+    return ErisKeyService.openWebPage(url, externalOnly: externalOnly);
   }
 
   Future<void> _copyQQGroup() async {
@@ -314,7 +369,7 @@ class _ErisAssistantContentState extends State<_ErisAssistantContent> {
                     Text(
                       _snapshot?.maskedKey.isNotEmpty == true
                           ? '${_snapshot!.maskedKey} · ${_snapshot!.statusLabel}'
-                          : '1 元 = 10 🍓 · 防薅穿按次特惠 & 抗截断续接',
+                          : '1 元 = 10 🍓 · 0.1 🍓 起超值按次特惠 & 抗截断续接',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -423,13 +478,29 @@ class _ErisAssistantContentState extends State<_ErisAssistantContent> {
                 context,
                 icon: Lucide.Wallet,
                 label: '在线充值',
-                onTap: () => _openUrl(ErisBrand.walletUrl),
+                onTap: () =>
+                    _openUrl(ErisBrand.walletUrl, externalOnly: true),
               ),
               _quickChip(
                 context,
                 icon: Lucide.Sparkles,
                 label: '每日签到 / 盲盒',
                 onTap: () => _openUrl(ErisBrand.rewardsUrl),
+              ),
+              if (hasKey)
+                _quickChip(
+                  context,
+                  icon: Lucide.Layers,
+                  label: _syncingModels
+                      ? '同步模型中...'
+                      : '同步模型 (${cfg.models.length})',
+                  onTap: () => _syncModels(cfg.apiKey, cfg.baseUrl),
+                ),
+              _quickChip(
+                context,
+                icon: Lucide.Compass,
+                label: '模型广场',
+                onTap: () => _openUrl(ErisBrand.pricingUrl),
               ),
               _quickChip(
                 context,
@@ -518,11 +589,11 @@ class _ErisAssistantContentState extends State<_ErisAssistantContent> {
                     alignment: Alignment.centerLeft,
                     child: InkWell(
                       borderRadius: BorderRadius.circular(6),
-                      onTap: () => _openUrl(ErisBrand.websiteUrl),
+                      onTap: () => _openUrl(ErisBrand.keysUrl),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 4),
                         child: Text(
-                          '还没有令牌？前往官网注册领取 20 🍓 新人试吃 →',
+                          '还没有令牌？前往官网拿 sk- 令牌（绑 Q 群领 20 🍓）→',
                           style: TextStyle(
                             fontSize: 12,
                             color: cs.primary,

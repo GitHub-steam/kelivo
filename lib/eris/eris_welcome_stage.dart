@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../core/providers/settings_provider.dart';
 import '../icons/lucide_adapter.dart';
@@ -76,14 +75,32 @@ class _ErisWelcomeStageState extends State<ErisWelcomeStage> {
         ErisBrand.providerKey,
         defaultName: ErisBrand.providerKey,
       );
+      final effectiveBaseUrl = cfg.baseUrl.trim().isEmpty
+          ? ErisBrand.apiBaseUrl
+          : cfg.baseUrl;
+      List<String> syncedModels = cfg.models.isNotEmpty
+          ? cfg.models
+          : ErisBrand.defaultModels;
+      var syncedFromServer = false;
+      try {
+        final fetched = await ErisKeyService.fetchAvailableModels(
+          raw,
+          baseUrl: effectiveBaseUrl,
+        );
+        if (fetched.isNotEmpty) {
+          syncedModels = fetched;
+          syncedFromServer = true;
+        }
+      } catch (_) {}
+
+      if (!mounted) return;
       await settings.setProviderConfig(
         ErisBrand.providerKey,
         cfg.copyWith(
           enabled: true,
           apiKey: raw,
-          baseUrl: cfg.baseUrl.trim().isEmpty
-              ? ErisBrand.apiBaseUrl
-              : cfg.baseUrl,
+          baseUrl: effectiveBaseUrl,
+          models: syncedModels,
           balanceEnabled: true,
           balanceMethod: 'POST',
           balanceApiPath: ErisBrand.balanceApiUrl,
@@ -94,11 +111,13 @@ class _ErisWelcomeStageState extends State<ErisWelcomeStage> {
       );
       await ErisTtsSync.syncWithApiKey(settings, raw);
       if (settings.currentModelProvider == null ||
-          settings.currentModelId == null) {
-        await settings.setCurrentModel(
-          ErisBrand.providerKey,
-          ErisBrand.defaultModelId,
-        );
+          settings.currentModelId == null ||
+          (syncedFromServer &&
+              !syncedModels.contains(settings.currentModelId))) {
+        final preferred = syncedModels.contains(ErisBrand.defaultModelId)
+            ? ErisBrand.defaultModelId
+            : syncedModels.first;
+        await settings.setCurrentModel(ErisBrand.providerKey, preferred);
       }
       try {
         await settings.balanceRefresh.forProvider(ErisBrand.providerKey).query();
@@ -108,7 +127,9 @@ class _ErisWelcomeStageState extends State<ErisWelcomeStage> {
       setState(() => _binding = false);
       showAppSnackBar(
         context,
-        message: '绑定成功！余额 ${snap.balanceLabel}，已同步预配艾莉丝语音',
+        message: syncedFromServer
+            ? '绑定成功！余额 ${snap.balanceLabel}，已同步 ${syncedModels.length} 个模型'
+            : '绑定成功！余额 ${snap.balanceLabel}，已同步预配艾莉丝语音',
         type: NotificationType.success,
       );
     } catch (e) {
@@ -122,15 +143,8 @@ class _ErisWelcomeStageState extends State<ErisWelcomeStage> {
     }
   }
 
-  Future<void> _openUrl(String url) async {
-    final uri = Uri.parse(url);
-    try {
-      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-        await launchUrl(uri, mode: LaunchMode.platformDefault);
-      }
-    } catch (_) {
-      await launchUrl(uri);
-    }
+  Future<void> _openUrl(String url, {bool externalOnly = false}) {
+    return ErisKeyService.openWebPage(url, externalOnly: externalOnly);
   }
 
   Future<void> _copyQQGroup() async {
@@ -220,7 +234,7 @@ class _ErisWelcomeStageState extends State<ErisWelcomeStage> {
               ),
               const SizedBox(height: 5),
               Text(
-                '1 元 = 10 🍓 · 防薅穿按次特惠 · 抗截断自动续接',
+                '1 元 = 10 🍓 · 0.1 🍓 起超值按次特惠 · 抗截断自动续接',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 12.5,
@@ -229,7 +243,7 @@ class _ErisWelcomeStageState extends State<ErisWelcomeStage> {
               ),
               const SizedBox(height: 20),
 
-              // 未绑定令牌时展示零门槛一键绑 Key 引导卡
+              // 未绑定令牌时展示轻量 3 步新手引导 + 一键绑 Key 卡片
               if (!hasKey)
                 Container(
                   width: double.infinity,
@@ -247,11 +261,11 @@ class _ErisWelcomeStageState extends State<ErisWelcomeStage> {
                     children: [
                       Row(
                         children: [
-                          Icon(Lucide.KeyRound, size: 17, color: cs.primary),
+                          Icon(Lucide.Sparkles, size: 17, color: cs.primary),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              '最后一步：粘贴艾莉丝令牌即可开聊',
+                              '新手 3 步快速开聊（绑完自动隐藏）',
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: AppFontWeights.semibold,
@@ -261,13 +275,31 @@ class _ErisWelcomeStageState extends State<ErisWelcomeStage> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '在官网创建任意 sk- 令牌粘贴至此，自动校验余额并解锁按次对话与语音朗读。',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: cs.onSurface.withValues(alpha: 0.68),
-                        ),
+                      const SizedBox(height: 10),
+                      _guideStepRow(
+                        context,
+                        step: '1',
+                        title: '领 20 🍓 新人试吃',
+                        subtitle:
+                            '加 Q 群 ${ErisBrand.qqGroupNumber} 发 @艾莉丝ovo 领码注册并绑定',
+                        actionLabel: '复制群号',
+                        onAction: _copyQQGroup,
+                      ),
+                      const SizedBox(height: 8),
+                      _guideStepRow(
+                        context,
+                        step: '2',
+                        title: '复制官网 sk- 令牌',
+                        subtitle: '登录官网进入「API 密钥」页新建并复制你的令牌',
+                        actionLabel: '去拿令牌',
+                        onAction: () => _openUrl(ErisBrand.keysUrl),
+                      ),
+                      const SizedBox(height: 8),
+                      _guideStepRow(
+                        context,
+                        step: '3',
+                        title: '粘贴下方立即开聊',
+                        subtitle: '自动同步全量可用模型、开启实时草莓余额与语音',
                       ),
                       const SizedBox(height: 12),
                       TextField(
@@ -305,7 +337,7 @@ class _ErisWelcomeStageState extends State<ErisWelcomeStage> {
                                       ),
                                     )
                                   : const Icon(Lucide.Check, size: 16),
-                              label: Text(_binding ? '验证中...' : '保存并验证余额'),
+                              label: Text(_binding ? '同步中...' : '保存并同步模型'),
                             ),
                           ),
                         ],
@@ -316,9 +348,9 @@ class _ErisWelcomeStageState extends State<ErisWelcomeStage> {
                         runSpacing: 6,
                         children: [
                           InkWell(
-                            onTap: () => _openUrl(ErisBrand.websiteUrl),
+                            onTap: () => _openUrl(ErisBrand.signUpUrl),
                             child: Text(
-                              '去官网领 20 🍓 新人试吃 →',
+                              '还没账号？去官网注册 →',
                               style: TextStyle(
                                 fontSize: 12,
                                 color: cs.primary,
@@ -327,9 +359,9 @@ class _ErisWelcomeStageState extends State<ErisWelcomeStage> {
                             ),
                           ),
                           InkWell(
-                            onTap: _copyQQGroup,
+                            onTap: () => _openUrl(ErisBrand.pricingUrl),
                             child: Text(
-                              '复制 Q 群 ${ErisBrand.qqGroupNumber} 领邀请码',
+                              '查看模型价格广场',
                               style: TextStyle(
                                 fontSize: 12,
                                 color: cs.onSurface.withValues(alpha: 0.7),
@@ -354,20 +386,27 @@ class _ErisWelcomeStageState extends State<ErisWelcomeStage> {
                       _miniAction(
                         context,
                         icon: Lucide.Coins,
-                        label: '查看账单与余额',
+                        label: '余额与模型同步',
                         onTap: () => showErisAssistantSheet(context),
                       ),
                       _miniAction(
                         context,
                         icon: Lucide.Wallet,
                         label: '在线充值 / 盲盒',
-                        onTap: () => _openUrl(ErisBrand.walletUrl),
+                        onTap: () =>
+                            _openUrl(ErisBrand.walletUrl, externalOnly: true),
                       ),
                       _miniAction(
                         context,
                         icon: Lucide.Sparkles,
                         label: '每日签到',
                         onTap: () => _openUrl(ErisBrand.rewardsUrl),
+                      ),
+                      _miniAction(
+                        context,
+                        icon: Lucide.Compass,
+                        label: '模型广场',
+                        onTap: () => _openUrl(ErisBrand.pricingUrl),
                       ),
                     ],
                   ),
@@ -405,6 +444,91 @@ class _ErisWelcomeStageState extends State<ErisWelcomeStage> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _guideStepRow(
+    BuildContext context, {
+    required String step,
+    required String title,
+    required String subtitle,
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: cs.surface.withValues(alpha: isDark ? 0.55 : 0.85),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.22)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            width: 22,
+            height: 22,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: cs.primary.withValues(alpha: isDark ? 0.25 : 0.14),
+              shape: BoxShape.circle,
+            ),
+            child: Text(
+              step,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: AppFontWeights.semibold,
+                color: cs.primary,
+              ),
+            ),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: AppFontWeights.semibold,
+                    color: cs.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: cs.onSurface.withValues(alpha: 0.65),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (actionLabel != null && onAction != null) ...[
+            const SizedBox(width: 6),
+            TextButton(
+              onPressed: onAction,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: const Size(0, 28),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(
+                actionLabel,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: AppFontWeights.semibold,
+                  color: cs.primary,
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

@@ -11,6 +11,8 @@ class ErisBrand {
 
   static const String apiBaseUrl = 'https://api.ailisi.uk/v1';
   static const String websiteUrl = 'https://api.ailisi.uk';
+  static const String signUpUrl = 'https://api.ailisi.uk/sign-up';
+  static const String keysUrl = 'https://api.ailisi.uk/keys';
   static const String pricingUrl = 'https://api.ailisi.uk/pricing';
   static const String walletUrl = 'https://api.ailisi.uk/wallet';
   static const String rewardsUrl = 'https://api.ailisi.uk/rewards';
@@ -42,7 +44,7 @@ class ErisBrand {
   static const String defaultModelId = 'gemini-3.8-flash-once';
 
   static const String providerDescription =
-      '艾莉丝 AI 官方统一网关：内置 0.1 🍓 起防薅穿按次特惠、抗截断自动续接、Prompt 缓存省钱与语音合成（1 元 = 10 🍓）。粘贴令牌即可直接对话，并自动刷新剩余草莓余额。';
+      '艾莉丝 AI 官方统一网关：内置 0.1 🍓 起超值按次特惠、抗截断自动续接、Prompt 缓存省钱与语音合成（1 元 = 10 🍓）。粘贴令牌即可直接对话，并自动刷新剩余草莓余额。';
 
   /// 首次安装开箱预置模型（按次特惠 + 抗截断 + 主力旗舰），用户也可随时点击「获取模型」拉取全量列表。
   static const List<String> defaultModels = <String>[
