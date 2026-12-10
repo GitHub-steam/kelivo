@@ -4,6 +4,7 @@ import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../core/services/app_exit_flush.dart';
+import '../eris/eris_brand.dart';
 import '../l10n/app_localizations.dart';
 
 /// Desktop tray + window close behaviour controller.
@@ -114,14 +115,14 @@ class DesktopTrayController with TrayListener, WindowListener {
     } else if (platform == TargetPlatform.macOS) {
       await trayManager.setIcon('assets/icon_mac.png', isTemplate: true);
     } else {
-      await trayManager.setIcon('assets/icons/kelivo.png');
+      await trayManager.setIcon(ErisBrand.providerIconAsset);
     }
 
     // Some Linux environments do not support tooltip; keep the call
     // consistent with Gopeed and skip it there.
     if (platform != TargetPlatform.linux) {
       try {
-        await trayManager.setToolTip('Kelivo');
+        await trayManager.setToolTip(ErisBrand.appName);
       } catch (_) {}
     }
     final menu = Menu(

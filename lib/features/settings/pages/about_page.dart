@@ -8,6 +8,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../../eris/eris_brand.dart';
 import '../../../icons/lucide_adapter.dart';
 import 'package:provider/provider.dart';
 import '../../../core/providers/settings_provider.dart';
@@ -451,7 +452,7 @@ class _AboutPageState extends State<AboutPage> {
                             behavior: HitTestBehavior.opaque,
                             onTap: _onAppNameTap,
                             child: Text(
-                              'Kelivo',
+                              ErisBrand.appName,
                               key: const ValueKey('about-page-app-name'),
                               style: TextStyle(
                                 fontSize: 16,
@@ -522,7 +523,7 @@ class _AboutPageState extends State<AboutPage> {
                 icon: Lucide.Earth,
                 label: l10n.aboutPageWebsite,
                 onTap: () async {
-                  final uri = Uri.parse('https://kelivo.psycheas.top/');
+                  final uri = Uri.parse(ErisBrand.websiteUrl);
                   if (!await launchUrl(uri, mode: LaunchMode.platformDefault)) {
                     await launchUrl(uri, mode: LaunchMode.externalApplication);
                   }
@@ -533,30 +534,29 @@ class _AboutPageState extends State<AboutPage> {
                 context,
                 svgAsset: 'assets/icons/github.svg',
                 label: l10n.aboutPageGithub,
-                onTap: () => _openUrl('https://github.com/Chevey339/kelivo'),
+                onTap: () => _openUrl(ErisBrand.repoUrl),
               ),
               _iosDivider(context),
               _iosNavRow(
                 context,
                 icon: Lucide.FileText,
                 label: l10n.aboutPageLicense,
-                onTap: () => _openUrl(
-                  'https://github.com/Chevey339/kelivo/blob/master/LICENSE',
-                ),
+                onTap: () => _openUrl(ErisBrand.licenseUrl),
               ),
               _iosDivider(context),
               _iosNavRowSvgLeading(
                 context,
                 svgAsset: 'assets/icons/tencent-qq.svg',
                 label: l10n.aboutPageJoinQQGroup,
+                detailText: ErisBrand.qqGroupNumber,
                 onTap: () => showQQGroupJoinSheet(context: context),
               ),
               _iosDivider(context),
-              _iosNavRowSvgLeading(
+              _iosNavRow(
                 context,
-                svgAsset: 'assets/icons/discord.svg',
-                label: l10n.aboutPageJoinDiscord,
-                onTap: () => _openUrl('https://discord.gg/Tb8DyvvV5T'),
+                icon: Lucide.Sparkles,
+                label: '上游开源底座 · Kelivo (AGPL-3.0)',
+                onTap: () => _openUrl(ErisBrand.upstreamRepoUrl),
               ),
             ],
           ),

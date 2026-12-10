@@ -1,37 +1,54 @@
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../eris/eris_brand.dart';
 import '../../icons/lucide_adapter.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_font_weights.dart';
 import 'custom_bottom_sheet.dart';
 import 'ios_tactile.dart';
+import 'snackbar.dart';
 import 'package:Kelivo/theme/app_semantic_colors.dart';
 
 class _QQGroupEntry {
-  const _QQGroupEntry({required this.name, required this.joinUrl});
+  const _QQGroupEntry({required this.name, this.joinUrl, this.copyNumber});
 
   final String name;
-  final String joinUrl;
+  final String? joinUrl;
+  final String? copyNumber;
 }
 
-List<_QQGroupEntry> _groups(AppLocalizations l10n) => <_QQGroupEntry>[
+List<_QQGroupEntry> _groups(AppLocalizations l10n) => const <_QQGroupEntry>[
   _QQGroupEntry(
-    name: l10n.aboutPageQQGroupOne,
-    joinUrl: 'https://qm.qq.com/q/OQaXetKssC',
+    name: ErisBrand.qqGroupName,
+    copyNumber: ErisBrand.qqGroupNumber,
   ),
   _QQGroupEntry(
-    name: l10n.aboutPageQQGroupTwo,
-    joinUrl: 'https://qm.qq.com/q/7t6VEqSXhm',
-  ),
-  _QQGroupEntry(
-    name: l10n.aboutPageQQGroupThree,
-    joinUrl: 'https://qm.qq.com/q/ebEJBgvDMs',
+    name: '访问艾莉丝 AI 官网控制台',
+    joinUrl: ErisBrand.websiteUrl,
   ),
 ];
+
+Future<void> _handleEntrySelect(BuildContext context, _QQGroupEntry entry) async {
+  if (entry.copyNumber != null) {
+    await Clipboard.setData(ClipboardData(text: entry.copyNumber!));
+    if (context.mounted) {
+      showAppSnackBar(
+        context,
+        message: '已复制官方交流群号：${entry.copyNumber!}（艾莉丝草莓园）',
+        type: NotificationType.success,
+      );
+    }
+    return;
+  }
+  if (entry.joinUrl != null) {
+    await _openJoinUrl(entry.joinUrl!);
+  }
+}
 
 Future<void> _openJoinUrl(String url) async {
   final uri = Uri.parse(url);
@@ -73,7 +90,7 @@ Future<void> showQQGroupJoinSheet({required BuildContext context}) {
         groups: groups,
         onSelect: (entry) {
           Navigator.of(dialogContext).maybePop();
-          _openJoinUrl(entry.joinUrl);
+          _handleEntrySelect(context, entry);
         },
       ),
     );
@@ -96,7 +113,7 @@ Future<void> showQQGroupJoinSheet({required BuildContext context}) {
               entry: entry,
               onTap: () {
                 Navigator.of(sheetContext).maybePop();
-                _openJoinUrl(entry.joinUrl);
+                _handleEntrySelect(context, entry);
               },
             ),
           ),

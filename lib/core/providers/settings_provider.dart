@@ -1,3 +1,4 @@
+import '../../eris/eris_brand.dart';
 import '../services/media/fal_model_catalog.dart';
 import '../services/media/replicate_models.dart';
 import '../services/media/modelscope_models.dart';
@@ -121,28 +122,16 @@ class SettingsProvider extends ChangeNotifier {
       'provider_ungrouped_position_v1'; // display index among groups
   static const String providerUngroupedGroupKey = '__ungrouped__';
   static const List<String> _builtInProviderKeysInOrder = [
+    ErisBrand.providerKey,
     'OpenAI',
-    'Gemini',
-    'STA1N API',
-    'OpenRouter',
-    'KelivoIN',
-    '10dian-API',
-    'Sean AI',
-    'DeepSeek',
-    'SiliconFlow',
-    'AIhubmix',
-    'x6.ai',
-    '随想AI中转站',
-    'Mumu API',
-    '芯云',
-    'MaruCode',
-    '砂糖酒馆',
-    'Vercel',
-    'Tensdaq',
-    'Aliyun',
-    'Zhipu AI',
     'Claude',
+    'Gemini',
+    'DeepSeek',
     'Grok',
+    'Zhipu AI',
+    'Aliyun',
+    'OpenRouter',
+    'SiliconFlow',
     'ByteDance',
     'fal',
   ];
@@ -591,9 +580,9 @@ class SettingsProvider extends ChangeNotifier {
   ThemeMode _themeMode = ThemeMode.system;
   ThemeMode get themeMode => _themeMode;
   // Theme palette & dynamic color
-  String _themePaletteId = 'default';
+  String _themePaletteId = 'terracotta';
   String get themePaletteId => _themePaletteId;
-  bool _useDynamicColor = true; // when supported on Android
+  bool _useDynamicColor = false; // default to Eris warm crimson palette
   bool get useDynamicColor => _useDynamicColor;
   bool _dynamicColorSupported = false; // runtime capability, not persisted
   bool get dynamicColorSupported => _dynamicColorSupported;
@@ -837,8 +826,8 @@ class SettingsProvider extends ChangeNotifier {
       default:
         _themeMode = ThemeMode.system;
     }
-    _themePaletteId = prefs.getString(_themePaletteKey) ?? 'default';
-    _useDynamicColor = prefs.getBool(_useDynamicColorKey) ?? true;
+    _themePaletteId = prefs.getString(_themePaletteKey) ?? 'terracotta';
+    _useDynamicColor = prefs.getBool(_useDynamicColorKey) ?? false;
     _loadCustomThemes(prefs);
     final cfgStr = prefs.getString(_providerConfigsKey);
     _balanceRefreshInterval =
@@ -1773,19 +1762,23 @@ class SettingsProvider extends ChangeNotifier {
     _backupEncryptionEnabled =
         prefs.getBool(_backupEncryptionEnabledKey) ?? false;
     if (_providerConfigs.isEmpty) {
-      // Seed a couple of sensible defaults on first launch, but do not recreate
-      // providers implicitly during later reads (e.g., when switching chats).
-      ensureProviderConfig('KelivoIN', defaultName: 'KelivoIN');
-      ensureProviderConfig('Tensdaq', defaultName: 'Tensdaq');
-      ensureProviderConfig('SiliconFlow', defaultName: 'SiliconFlow');
-      ensureProviderConfig('AIhubmix', defaultName: 'AIhubmix');
-    }
-    if (!_providerConfigs.containsKey('Sean AI')) {
-      ensureProviderConfig('Sean AI');
+      // 首次启动默认预置并启用艾莉丝 AI 网关，用户填入令牌即可直接对话。
+      ensureProviderConfig(
+        ErisBrand.providerKey,
+        defaultName: ErisBrand.providerKey,
+      );
       final seededConfigs = _providerConfigs.map(
         (key, config) => MapEntry(key, config.toJson()),
       );
       await prefs.setString(_providerConfigsKey, jsonEncode(seededConfigs));
+      if (_currentModelProvider == null || _currentModelId == null) {
+        _currentModelProvider = ErisBrand.providerKey;
+        _currentModelId = ErisBrand.defaultModelId;
+        await prefs.setString(
+          _selectedModelKey,
+          '${ErisBrand.providerKey}::${ErisBrand.defaultModelId}',
+        );
+      }
     }
 
     final kelivo = _providerConfigs['KelivoIN'];
@@ -8322,6 +8315,7 @@ class ProviderConfig {
   }
 
   static String _defaultBase(String key) {
+    if (ErisBrand.isErisProvider(key)) return ErisBrand.apiBaseUrl;
     final k = key.toLowerCase();
     if (k == 'fal') return 'https://queue.fal.run';
     if (k == 'modelscope') return 'https://api-inference.modelscope.cn/v1';
@@ -8372,17 +8366,40 @@ class ProviderConfig {
   }
 
   static ProviderConfig defaultsFor(String key, {String? displayName}) {
-    bool defaultEnabled(String k) {
-      final s = k.toLowerCase();
-      if (s.contains('tensdaq')) return true;
-      if (s.contains('openai')) return true;
-      if (s.contains('gemini') || s.contains('google')) return true;
-      if (s.contains('silicon')) return true;
-      if (s.contains('openrouter')) return true;
-      if (s.contains('kelivoin')) return true;
-      if (s == 'sean ai') return true;
-      return false; // others disabled by default
+    if (ErisBrand.isErisProvider(key)) {
+      return ProviderConfig(
+        id: key,
+        enabled: true,
+        name: displayName ?? ErisBrand.providerKey,
+        apiKey: '',
+        baseUrl: ErisBrand.apiBaseUrl,
+        providerType: ProviderKind.openai,
+        chatPath: '/chat/completions',
+        useResponseApi: false,
+        models: ErisBrand.defaultModels,
+        modelOverrides: const {},
+        avatarType: 'icon',
+        avatarValue: ErisBrand.providerIconAsset,
+        proxyEnabled: false,
+        proxyHost: '',
+        proxyPort: '8080',
+        proxyUsername: '',
+        proxyPassword: '',
+        multiKeyEnabled: false,
+        apiKeys: const [],
+        keyManagement: const KeyManagementConfig(),
+        aihubmixAppCodeEnabled: false,
+        balanceEnabled: true,
+        balanceMethod: 'POST',
+        balanceApiPath: ErisBrand.balanceApiUrl,
+        balanceBody: ErisBrand.balanceRequestBody,
+        balanceResultPath: ErisBrand.balanceResultPath,
+        balanceRefreshOnReply: true,
+        claudePromptCachingEnabled: false,
+      );
     }
+
+    bool defaultEnabled(String k) => false;
 
     final kind = classify(key);
     final lowerKey = key.toLowerCase();

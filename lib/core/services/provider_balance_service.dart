@@ -5,6 +5,7 @@ import 'package:collection/collection.dart';
 import 'package:dio/dio.dart' show CancelToken;
 import 'package:http/http.dart' as http;
 
+import '../../eris/eris_brand.dart';
 import '../models/api_keys.dart';
 import '../providers/settings_provider.dart';
 import 'api/provider_request_headers.dart';
@@ -228,6 +229,14 @@ class ProviderBalanceService {
           return '${amount.toStringAsFixed(2)} ${currency.trim()}';
         }
         throw const ProviderBalanceException('Invalid fal credit balance');
+      }
+      final erisBalance = ErisBrand.tryFormatBalance(
+        config.id,
+        config.balanceApiPath,
+        decoded,
+      );
+      if (erisBalance != null) {
+        return erisBalance;
       }
       return ProviderBalanceValueParser.format(
         decoded,

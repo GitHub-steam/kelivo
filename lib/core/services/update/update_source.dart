@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../../eris/eris_brand.dart';
 import 'update_manifest.dart';
 
 /// Follow release-CDN redirects explicitly so every hop stays on HTTPS.
@@ -90,8 +91,8 @@ class UpdateSource {
     final json = kDebugMode && local.isNotEmpty
         ? jsonDecode(await File(local).readAsString()) as Map<String, dynamic>
         : await _json(
-            Uri.https('kelivo.psycheas.top', '/release.json', {
-              'kelivo': DateTime.now().millisecondsSinceEpoch.toString(),
+            Uri.https(ErisBrand.updateHost, ErisBrand.updateManifestPath, {
+              'eris': DateTime.now().millisecondsSinceEpoch.toString(),
             }),
           );
     final manifest = UpdateManifest.fromJson(json);

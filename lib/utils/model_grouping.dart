@@ -1,5 +1,6 @@
 import '../core/providers/model_provider.dart';
 import '../core/services/model_spec/model_defaults_guesser.dart';
+import '../eris/eris_brand.dart';
 import 'model_brand.dart';
 
 class ModelGrouping {
@@ -9,6 +10,8 @@ class ModelGrouping {
     required String otherLabel,
   }) {
     final id = m.id.trim().toLowerCase();
+    final erisGroup = ErisBrand.modelGroupOverride(id);
+    if (erisGroup != null) return erisGroup;
     if (m.type == ModelType.embedding ||
         ModelDefaultsGuesser.isLikelyEmbeddingId(id)) {
       return embeddingsLabel;

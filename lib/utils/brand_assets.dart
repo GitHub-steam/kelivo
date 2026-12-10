@@ -101,6 +101,7 @@ class BrandAssets {
   // Keep order-specific matching using a list of entries.
   static final List<MapEntry<RegExp, String>> _mapping =
       <MapEntry<RegExp, String>>[
+        MapEntry(RegExp(r'艾莉丝|ailisi|eris'), 'eris-ai.png'),
         MapEntry(RegExp(r'openai'), 'openai.svg'),
         MapEntry(
           RegExp(r'^azure(?: (?:tts|speech(?: services?)?))?$'),
@@ -156,6 +157,11 @@ class BrandAssets {
       ];
 
   static const List<BrandIconOption> selectableIcons = <BrandIconOption>[
+    BrandIconOption(
+      id: 'eris-ai',
+      label: '艾莉丝 AI',
+      asset: 'assets/icons/eris-ai.png',
+    ),
     BrandIconOption(
       id: 'openai',
       label: 'OpenAI',

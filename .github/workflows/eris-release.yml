@@ -1,0 +1,363 @@
+name: Eris AI Release Build
+
+env:
+  FLUTTER_VERSION: '3.47.6'
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      build_android:
+        description: 'Build Android APKs (arm64-v8a / armeabi-v7a / x86_64)'
+        required: false
+        default: true
+        type: boolean
+      build_windows:
+        description: 'Build Windows x64 Portable ZIP & Setup Installer'
+        required: false
+        default: true
+        type: boolean
+      publish_release:
+        description: 'Publish artifacts to GitHub Release'
+        required: false
+        default: true
+        type: boolean
+      release_tag:
+        description: 'Release tag (e.g. v1.0.0; defaults to pubspec version when empty)'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    if: ${{ github.event_name == 'push' || github.event.inputs.build_android == 'true' }}
+    name: Build Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Inject fallback secrets stub
+        shell: bash
+        run: |
+          mkdir -p lib/secrets
+          cat > lib/secrets/fallback.dart <<'EOF'
+          const String siliconflowFallbackKey = '';
+          EOF
+
+      - name: Resolve version and release tag
+        shell: bash
+        run: |
+          VERSION=$(grep '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//' | tr -d '\r ')
+          VERSION_BASE="${VERSION%%+*}"
+          PUBLISH_RELEASE="false"
+          RELEASE_TAG=""
+          if [ "${{ github.event_name }}" = "push" ]; then
+            PUBLISH_RELEASE="true"
+            RELEASE_TAG="${GITHUB_REF_NAME}"
+          elif [ "${{ github.event.inputs.publish_release }}" = "true" ]; then
+            PUBLISH_RELEASE="true"
+            if [ -n "${{ github.event.inputs.release_tag }}" ]; then
+              RELEASE_TAG="${{ github.event.inputs.release_tag }}"
+            else
+              RELEASE_TAG="v${VERSION_BASE}"
+            fi
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "PUBLISH_RELEASE=$PUBLISH_RELEASE" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
+          echo "Version: $VERSION | Publish: $PUBLISH_RELEASE | Tag: $RELEASE_TAG"
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Analyze customized Dart files
+        run: |
+          flutter analyze --no-fatal-infos --no-fatal-warnings \
+            lib/eris \
+            lib/core/services/provider_balance_service.dart \
+            lib/core/services/update/update_source.dart \
+            lib/core/services/update/update_manifest.dart \
+            lib/features/provider/widgets/provider_sponsor_card.dart \
+            lib/features/settings/pages/about_page.dart \
+            lib/shared/widgets/qq_group_join_sheet.dart \
+            lib/desktop/setting/about_pane.dart \
+            lib/desktop/desktop_tray_controller.dart \
+            lib/utils/brand_assets.dart \
+            lib/utils/model_grouping.dart
+
+      - name: Configure Android release signing
+        env:
+          SIGN_KEYSTORE_BASE64: ${{ secrets.SIGN_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        shell: bash
+        run: |
+          if [ -n "$SIGN_KEYSTORE_BASE64" ]; then
+            echo "$SIGN_KEYSTORE_BASE64" | base64 --decode > android/app/key.jks
+            cat > android/key.properties <<EOF
+          storeFile=key.jks
+          storePassword=${KEYSTORE_PASSWORD}
+          keyAlias=${KEY_ALIAS}
+          keyPassword=${KEY_PASSWORD}
+          EOF
+            echo "Using repository signing keystore secret."
+          else
+            keytool -genkeypair -v \
+              -keystore android/app/key.jks \
+              -storetype PKCS12 \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -alias erisai \
+              -storepass erisai_release_key \
+              -keypass erisai_release_key \
+              -dname "CN=Eris AI, OU=Client, O=Eris AI, L=Tokyo, S=Tokyo, C=JP"
+            cat > android/key.properties <<'EOF'
+          storeFile=key.jks
+          storePassword=erisai_release_key
+          keyAlias=erisai
+          keyPassword=erisai_release_key
+          EOF
+            echo "Generated ephemeral release signing keystore for installable APK."
+          fi
+
+      - name: Build Android release APKs
+        run: flutter build apk --release --split-per-abi
+
+      - name: Rename Android APKs
+        shell: bash
+        run: |
+          cd build/app/outputs/flutter-apk
+          for file in app-*-release.apk; do
+            abi=$(echo "$file" | sed -E 's/app-(.*)-release\.apk/\1/')
+            mv "$file" "ErisAI_android_${VERSION}_${abi}.apk"
+          done
+          ls -lh ErisAI_android_*.apk
+
+      - name: Upload Android artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ErisAI-Android-APKs
+          path: build/app/outputs/flutter-apk/ErisAI_android_*.apk
+
+      - name: Publish Android APKs to GitHub Release
+        if: ${{ env.PUBLISH_RELEASE == 'true' && env.RELEASE_TAG != '' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: "艾莉丝 AI ${{ env.RELEASE_TAG }}"
+          body: |
+            ## 艾莉丝 AI 客户端 ${{ env.RELEASE_TAG }}
+
+            ### 下载说明
+            - **Android 手机（推荐）**：下载 `ErisAI_android_*_arm64-v8a.apk`（绝大多数现代安卓机型）
+            - **Android 老旧 32 位机型**：下载 `ErisAI_android_*_armeabi-v7a.apk`
+            - **Windows 安装版（推荐）**：下载 `ErisAI_windows_*_setup.exe`
+            - **Windows 绿色便携版**：下载 `ErisAI_windows_*.zip`
+
+            ### 版本特性
+            - 开箱直连 `https://api.ailisi.uk/v1`，内置按次特惠、抗截断自动续接与主力旗舰模型预设
+            - 自动展示令牌剩余草莓（🍓）余额，并支持回复后自动刷新
+            - 独立包名 `uk.ailisi.app`，支持与其它客户端并存安装
+            - 基于开源项目 Kelivo（AGPL-3.0）二次定制
+          files: build/app/outputs/flutter-apk/ErisAI_android_*.apk
+
+  windows:
+    if: ${{ github.event_name == 'push' || github.event.inputs.build_windows == 'true' }}
+    name: Build Windows x64
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup latest CMake
+        uses: lukka/get-cmake@latest
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Inject fallback secrets stub
+        shell: bash
+        run: |
+          mkdir -p lib/secrets
+          cat > lib/secrets/fallback.dart <<'EOF'
+          const String siliconflowFallbackKey = '';
+          EOF
+
+      - name: Resolve version and release tag
+        shell: pwsh
+        run: |
+          $versionLine = Select-String -Path pubspec.yaml -Pattern "^version:" | Select-Object -First 1
+          $version = $versionLine.Line.Split(":")[1].Trim()
+          $versionBase = $version.Split("+")[0]
+          $publishRelease = "false"
+          $releaseTag = ""
+          if ("${{ github.event_name }}" -eq "push") {
+            $publishRelease = "true"
+            $releaseTag = "${{ github.ref_name }}"
+          } elseif ("${{ github.event.inputs.publish_release }}" -eq "true") {
+            $publishRelease = "true"
+            if ("${{ github.event.inputs.release_tag }}" -ne "") {
+              $releaseTag = "${{ github.event.inputs.release_tag }}"
+            } else {
+              $releaseTag = "v$versionBase"
+            }
+          }
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "PUBLISH_RELEASE=$publishRelease" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "RELEASE_TAG=$releaseTag" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Version: $version | Publish: $publishRelease | Tag: $releaseTag"
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Verify Windows update handoff
+        run: flutter test --no-pub test/core/services/update/windows_handoff_test.dart
+
+      - name: Build Windows x64 release
+        run: flutter build windows --release
+
+      - name: Package portable ZIP
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "ErisAI_windows_$($env:VERSION).zip" -Force
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y
+
+      - name: Build Inno Setup installer
+        shell: pwsh
+        run: |
+          $zhLangCompiler = "C:\Program Files (x86)\Inno Setup 6\Languages\ChineseSimplified.isl"
+          $zhLangLocalDir = Join-Path (Get-Location) "Languages"
+          $zhLangLocal = Join-Path $zhLangLocalDir "ChineseSimplified.isl"
+          $languagesBlock = $null
+          if (Test-Path $zhLangCompiler) {
+            $languagesBlock = @"
+          [Languages]
+          Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+          Name: "english"; MessagesFile: "compiler:Default.isl"
+          "@
+          } else {
+            try {
+              New-Item -ItemType Directory -Force -Path $zhLangLocalDir | Out-Null
+              $uri = 'https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/ChineseSimplified.isl'
+              Invoke-WebRequest -Uri $uri -OutFile $zhLangLocal -UseBasicParsing -TimeoutSec 60
+              if (Test-Path $zhLangLocal) {
+                $languagesBlock = @"
+          [Languages]
+          Name: "chinesesimplified"; MessagesFile: "$zhLangLocal"
+          Name: "english"; MessagesFile: "compiler:Default.isl"
+          "@
+              }
+            } catch {
+              Write-Host "Chinese language pack download skipped: $($_.Exception.Message)"
+            }
+            if (-not $languagesBlock) {
+              $languagesBlock = @"
+          [Languages]
+          Name: "english"; MessagesFile: "compiler:Default.isl"
+          "@
+            }
+          }
+
+          $issContent = @"
+          #define MyAppName "艾莉丝 AI"
+          #define MyAppVersion "$env:VERSION"
+          #define MyAppPublisher "Eris AI"
+          #define MyAppExeName "kelivo.exe"
+          [Setup]
+          AppId={{E7F2A914-6C38-4D1B-9A2E-81F4C3D2E5A1}}
+          AppName={#MyAppName}
+          AppVersion={#MyAppVersion}
+          AppPublisher={#MyAppPublisher}
+          PrivilegesRequired=admin
+          PrivilegesRequiredOverridesAllowed=dialog
+          DefaultDirName={autopf}\ErisAI
+          DefaultGroupName={#MyAppName}
+          OutputDir=.
+          OutputBaseFilename=ErisAI_windows_{#MyAppVersion}_setup
+          SetupIconFile=windows\runner\resources\app_icon.ico
+          Compression=lzma2
+          SolidCompression=yes
+          WizardStyle=modern
+          ArchitecturesInstallIn64BitMode=x64
+          ArchitecturesAllowed=x64
+          UninstallDisplayIcon={app}\{#MyAppExeName}
+          $languagesBlock
+          [Tasks]
+          Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+          [Files]
+          Source: "build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+          [Icons]
+          Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
+          Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
+          Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+          [Run]
+          Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
+          Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser; Check: ShouldRelaunch
+          [Code]
+          function ShouldRelaunch: Boolean;
+          var I: Integer;
+          begin
+            Result := False;
+            for I := 1 to ParamCount do
+              if CompareText(ParamStr(I), '/RELAUNCH') = 0 then Result := True;
+          end;
+          "@
+
+          $issContent | Out-File -FilePath "installer.iss" -Encoding utf8BOM
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "installer.iss"
+
+      - name: Upload Windows portable ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: ErisAI-Windows-Portable-ZIP
+          path: ErisAI_windows_*.zip
+
+      - name: Upload Windows setup installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: ErisAI-Windows-Setup-Installer
+          path: ErisAI_windows_*_setup.exe
+
+      - name: Publish Windows packages to GitHub Release
+        if: ${{ env.PUBLISH_RELEASE == 'true' && env.RELEASE_TAG != '' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: "艾莉丝 AI ${{ env.RELEASE_TAG }}"
+          files: |
+            ErisAI_windows_*.zip
+            ErisAI_windows_*_setup.exe

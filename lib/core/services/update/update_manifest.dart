@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import '../../../eris/eris_brand.dart';
+
 enum UpdateTarget {
   macos,
   windowsSetup,
@@ -211,33 +213,31 @@ class UpdateManifest {
     final id = '$version+$build';
     final suffix = platform.noImpeller ? '-NoImpeller' : '';
     return switch (platform.target) {
-      UpdateTarget.macos => 'Kelivo_macos_$id$suffix.dmg',
-      UpdateTarget.windowsSetup => 'Kelivo_windows_$id${suffix}_setup.exe',
-      UpdateTarget.windowsPortable => 'Kelivo_windows_$id$suffix.zip',
+      UpdateTarget.macos => 'ErisAI_macos_$id$suffix.dmg',
+      UpdateTarget.windowsSetup => 'ErisAI_windows_$id${suffix}_setup.exe',
+      UpdateTarget.windowsPortable => 'ErisAI_windows_$id$suffix.zip',
       UpdateTarget.linuxAppImage =>
-        'Kelivo-$id$suffix-${platform.arch}.AppImage',
-      UpdateTarget.linuxDeb => 'Kelivo_linux_$id${suffix}_${platform.arch}.deb',
-      UpdateTarget.linuxRpm => 'Kelivo_linux_$id$suffix.rpm',
-      UpdateTarget.linuxTarGz => 'Kelivo_linux_$id$suffix.tar.gz',
-      UpdateTarget.android => 'Kelivo_android_${id}_${platform.arch}.apk',
+        'ErisAI-$id$suffix-${platform.arch}.AppImage',
+      UpdateTarget.linuxDeb => 'ErisAI_linux_$id${suffix}_${platform.arch}.deb',
+      UpdateTarget.linuxRpm => 'ErisAI_linux_$id$suffix.rpm',
+      UpdateTarget.linuxTarGz => 'ErisAI_linux_$id$suffix.tar.gz',
+      UpdateTarget.android => 'ErisAI_android_${id}_${platform.arch}.apk',
       UpdateTarget.appStore || UpdateTarget.releasePage => null,
     };
   }
 
   Uri get releasePage =>
-      Uri.https('github.com', '/Chevey339/kelivo/releases/tag/v$version');
-  static final downloadPage = Uri.https('kelivo.psycheas.top', '/downloads');
-  static final appStore = Uri.https('apps.apple.com', '/app/id6752122930');
+      Uri.https('github.com', '/${ErisBrand.repoSlug}/releases/tag/v$version');
+  static final downloadPage = Uri.parse(ErisBrand.releasesUrl);
+  static final appStore = Uri.parse(ErisBrand.releasesUrl);
   List<Uri> packageUrls(UpdatePlatform platform) {
     final name = filename(platform);
     if (name == null) return const [];
     return [
-      Uri.https('kelivo.psycheas.top', '/dl/v$version/$name'),
-      if (!platform.target.isLinuxManualPackage)
-        Uri.https(
-          'github.com',
-          '/Chevey339/kelivo/releases/download/v$version/$name',
-        ),
+      Uri.https(
+        'github.com',
+        '/${ErisBrand.repoSlug}/releases/download/v$version/$name',
+      ),
     ];
   }
 }
