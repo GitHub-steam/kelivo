@@ -22,6 +22,8 @@ import '../../../core/services/model_spec/model_spec_resolver.dart';
 import '../../../desktop/desktop_settings_page.dart'
     show openDesktopProviderSettings;
 import '../../../desktop/model_spec_edit_dialog.dart';
+import '../../../eris/eris_brand.dart';
+import '../../../eris/eris_model_badge.dart';
 import '../../../icons/lucide_adapter.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/ios_tactile.dart';

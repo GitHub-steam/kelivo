@@ -1,4 +1,5 @@
 import '../../eris/eris_brand.dart';
+import '../../eris/eris_tts_sync.dart';
 import '../services/media/fal_model_catalog.dart';
 import '../services/media/replicate_models.dart';
 import '../services/media/modelscope_models.dart';
@@ -3856,6 +3857,9 @@ class SettingsProvider extends ChangeNotifier {
     try {
       final map = _providerConfigs.map((k, v) => MapEntry(k, v.toJson()));
       await _preferences.setString(_providerConfigsKey, jsonEncode(map));
+      if (ErisBrand.isErisProvider(key) && config.apiKey.trim().isNotEmpty) {
+        unawaited(ErisTtsSync.syncWithApiKey(this, config.apiKey));
+      }
     } catch (_) {
       if (identical(_providerConfigs[key], config)) {
         _failedProviderSaves[key] = config;

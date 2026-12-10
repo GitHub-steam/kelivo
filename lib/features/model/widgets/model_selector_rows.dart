@@ -401,8 +401,11 @@ class _PickerModelTileState extends State<_PickerModelTile> {
                 ),
               ),
       );
+      final hasErisBadge = ErisBrand.modelBadgeFor(m.id) != null;
       final showSubRow =
-          caps.hasPickerBadges || widget.favoriteProviderName != null;
+          hasErisBadge ||
+          caps.hasPickerBadges ||
+          widget.favoriteProviderName != null;
       nameAndCaps = Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -415,7 +418,16 @@ class _PickerModelTileState extends State<_PickerModelTile> {
           ),
           if (showSubRow) ...[
             const SizedBox(height: _PickerRowLayout.twoLineSubGap),
-            caps,
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (hasErisBadge) ErisModelBadgeChip(modelId: m.id),
+                if (caps.hasPickerBadges || widget.favoriteProviderName != null)
+                  caps,
+              ],
+            ),
           ],
         ],
       );
@@ -425,6 +437,7 @@ class _PickerModelTileState extends State<_PickerModelTile> {
         softWrap: true,
         overflow: TextOverflow.clip,
       );
+      final hasErisBadge = ErisBrand.modelBadgeFor(m.id) != null;
       nameAndCaps = LayoutBuilder(
         builder: (context, bounds) => Row(
           children: [
@@ -437,7 +450,16 @@ class _PickerModelTileState extends State<_PickerModelTile> {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: AlignmentDirectional.centerEnd,
-                child: ModelCapsulesRow.picker(model: m.spec, mobile: !desktop),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (hasErisBadge) ...[
+                      ErisModelBadgeChip(modelId: m.id, compact: desktop),
+                      const SizedBox(width: 4),
+                    ],
+                    ModelCapsulesRow.picker(model: m.spec, mobile: !desktop),
+                  ],
+                ),
               ),
             ),
           ],

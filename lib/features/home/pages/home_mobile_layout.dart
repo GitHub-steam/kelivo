@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'dart:ui' as ui;
 
+import '../../../eris/eris_balance_pill.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/interactive_drawer.dart';
 import '../widgets/side_drawer.dart';
@@ -259,6 +260,7 @@ class HomeMobileScaffold extends StatelessWidget {
               ],
             ),
       actions: [
+        const ErisBalancePill(compact: true),
         IosIconButton(
           size: 20,
           minSize: 44,

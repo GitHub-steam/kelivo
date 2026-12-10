@@ -100,6 +100,10 @@ jobs:
             lib/core/services/provider_balance_service.dart \
             lib/core/services/update/update_source.dart \
             lib/core/services/update/update_manifest.dart \
+            lib/features/home/pages/home_page.dart \
+            lib/features/home/pages/home_mobile_layout.dart \
+            lib/features/home/pages/home_desktop_layout.dart \
+            lib/features/model/widgets/model_select_sheet.dart \
             lib/features/provider/widgets/provider_sponsor_card.dart \
             lib/features/settings/pages/about_page.dart \
             lib/shared/widgets/qq_group_join_sheet.dart \
@@ -180,9 +184,11 @@ jobs:
             - **Windows 绿色便携版**：下载 `ErisAI_windows_*.zip`
 
             ### 版本特性
-            - 开箱直连 `https://api.ailisi.uk/v1`，内置按次特惠、抗截断自动续接与主力旗舰模型预设
-            - 自动展示令牌剩余草莓（🍓）余额，并支持回复后自动刷新
-            - 独立包名 `uk.ailisi.app`，支持与其它客户端并存安装
+            - 全新艾莉丝暖樱欢迎页与 4 大场景一键开聊卡片（按次省钱 / 抗截断长文 / 角色扮演 / 旗舰编程）
+            - 首次启动零门槛剪贴板一键绑 Key，自动校验余额并同步预配艾莉丝语音（使用本人令牌按次计费）
+            - 主聊天顶栏常驻 🍓 草莓余额胶囊，点击展开艾莉丝草莓助手面板，查看最近 15 条草莓消费流水与快捷充值/签到
+            - 模型选择器新增可视化按次价格（`0.16🍓/次` 等）与抗截断续接彩色标签
+            - 独立包名 `uk.ailisi.app` 与 Windows 独立安装 ID，支持与其它客户端并存安装
             - 基于开源项目 Kelivo（AGPL-3.0）二次定制
           files: build/app/outputs/flutter-apk/ErisAI_android_*.apk
 

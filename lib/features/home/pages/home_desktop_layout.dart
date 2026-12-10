@@ -12,6 +12,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import '../../../eris/eris_balance_pill.dart';
 import '../../../desktop/macos_window_drag_area.dart';
 import '../../../l10n/app_localizations.dart';
 import '../widgets/side_drawer.dart';
@@ -554,6 +555,7 @@ class HomeDesktopScaffold extends StatelessWidget {
   List<Widget> _buildActions(BuildContext context, bool topicsOnRight) {
     final l10n = AppLocalizations.of(context)!;
     return [
+      const ErisBalancePill(),
       if (_isDesktop)
         ListenableBuilder(
           listenable: DesktopSidePanelController.instance,

@@ -13,7 +13,13 @@ class ErisBrand {
   static const String websiteUrl = 'https://api.ailisi.uk';
   static const String pricingUrl = 'https://api.ailisi.uk/pricing';
   static const String walletUrl = 'https://api.ailisi.uk/wallet';
+  static const String rewardsUrl = 'https://api.ailisi.uk/rewards';
   static const String storefrontUrl = 'https://fkw.ailisi.uk';
+
+  static const String ttsServiceId = 'eris_tts_official';
+  static const String ttsServiceName = '艾莉丝语音 (0.8🍓/次)';
+  static const String ttsModelId = 'deepseek-tts-once';
+  static const String ttsDefaultVoice = 'stella';
 
   static const String repoSlug = 'GitHub-steam/kelivo';
   static const String repoUrl = 'https://github.com/GitHub-steam/kelivo';
@@ -81,6 +87,68 @@ class ErisBrand {
     return null;
   }
 
+  /// 为艾莉丝专属按次模型与抗截断续接模型提供可视化价格/能力标签。
+  static ErisModelBadge? modelBadgeFor(String modelId) {
+    final id = modelId.trim().toLowerCase();
+    switch (id) {
+      case 'deepseek-v4.1-flash-once':
+        return const ErisModelBadge(label: '0.1🍓/次', isPerCall: true);
+      case 'gemini-3.8-flash-once':
+        return const ErisModelBadge(label: '0.16🍓/次', isPerCall: true);
+      case 'gemini-4-hydrogen-once':
+        return const ErisModelBadge(label: '0.28🍓/次', isPerCall: true);
+      case 'gemini-3.7-flash-once':
+        return const ErisModelBadge(label: '0.8🍓/次', isPerCall: true);
+      case 'deepseek-tts-once':
+        return const ErisModelBadge(label: '0.8🍓/次·语音', isPerCall: true);
+      case 'gemini-4-neon-once':
+        return const ErisModelBadge(label: '1.2🍓/次', isPerCall: true);
+      case 'gemini-4-argon-once':
+        return const ErisModelBadge(label: '1.6🍓/次', isPerCall: true);
+      case 'claude-sonnet-4-6-once':
+        return const ErisModelBadge(label: '1.6🍓/次', isPerCall: true);
+      case 'gemini-4-carbon-once':
+        return const ErisModelBadge(label: '3.2🍓/次', isPerCall: true);
+    }
+    if (id.endsWith('-once')) {
+      return const ErisModelBadge(label: '按次特惠', isPerCall: true);
+    }
+    if (id.endsWith('-antitrunc')) {
+      return const ErisModelBadge(label: '抗截断续接', isAntiTrunc: true);
+    }
+    return null;
+  }
+
+  static const List<ErisQuickScenario> quickScenarios = <ErisQuickScenario>[
+    ErisQuickScenario(
+      title: '按次省钱畅聊',
+      subtitle: '64K 上下文一口价，日常对话超高性价比',
+      badge: '0.16🍓/次',
+      modelId: 'gemini-3.8-flash-once',
+      isPerCall: true,
+    ),
+    ErisQuickScenario(
+      title: '抗截断长文续写',
+      subtitle: '服务端智能自动续接，万字长文与状态栏不断流',
+      badge: '抗截断续接',
+      modelId: 'gemini-4-argon-antitrunc',
+      isAntiTrunc: true,
+    ),
+    ErisQuickScenario(
+      title: '角色扮演 & 细腻文笔',
+      subtitle: 'Claude 旗舰文风按次直连，沉浸式剧情演绎',
+      badge: '1.6🍓/次',
+      modelId: 'claude-sonnet-4-6-once',
+      isPerCall: true,
+    ),
+    ErisQuickScenario(
+      title: '旗舰代码 & 深度推理',
+      subtitle: 'GPT-5.4 标准官渠，精准排错与系统架构设计',
+      badge: '官渠旗舰',
+      modelId: 'gpt-5.4',
+    ),
+  ];
+
   /// 解析艾莉丝官方 key-inspect 接口响应，将限额/无限额令牌统一格式化为草莓余额。
   static String? tryFormatBalance(
     String providerKey,
@@ -118,4 +186,34 @@ class ErisBrand {
     }
     return '${(remain / perStrawberry).toStringAsFixed(2)} 🍓';
   }
+}
+
+class ErisModelBadge {
+  const ErisModelBadge({
+    required this.label,
+    this.isPerCall = false,
+    this.isAntiTrunc = false,
+  });
+
+  final String label;
+  final bool isPerCall;
+  final bool isAntiTrunc;
+}
+
+class ErisQuickScenario {
+  const ErisQuickScenario({
+    required this.title,
+    required this.subtitle,
+    required this.badge,
+    required this.modelId,
+    this.isPerCall = false,
+    this.isAntiTrunc = false,
+  });
+
+  final String title;
+  final String subtitle;
+  final String badge;
+  final String modelId;
+  final bool isPerCall;
+  final bool isAntiTrunc;
 }

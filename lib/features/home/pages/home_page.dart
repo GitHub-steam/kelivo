@@ -1,3 +1,5 @@
+import '../../../eris/eris_brand.dart';
+import '../../../eris/eris_welcome_stage.dart';
 import '../../../core/services/api/native_compaction_context.dart';
 import '../../../core/services/chat/context_compression_service.dart';
 import '../../../core/models/compression_config.dart';
@@ -1718,6 +1720,17 @@ class _HomePageState extends State<HomePage>
     }
 
     final settings = context.watch<SettingsProvider>();
+    if (!_controller.isTemporaryConversation &&
+        _controller.chatController.collapsedMessages.isEmpty) {
+      return ErisWelcomeStage(
+        topContentPadding: topContentPadding,
+        bottomContentPadding: bottomContentPadding,
+        footer: footer,
+        onSelectScenario: (modelId) async {
+          await settings.setCurrentModel(ErisBrand.providerKey, modelId);
+        },
+      );
+    }
     final suggestionsEnabled = settings.isSuggestionGenerationEnabled;
     final suggestions = context.select<ChatService, List<String>>(
       (chat) => suggestionsEnabled && conversationId != null
