@@ -32,8 +32,8 @@ class ErisBrand {
   static const String updateHost = 'api.ailisi.uk';
   static const String updateManifestPath = '/app/release.json';
 
-  static const String qqGroupNumber = '1105880955';
-  static const String qqGroupName = '艾莉丝草莓园（QQ群 1105880955）';
+  static const String qqGroupNumber = '1043654459';
+  static const String qqGroupName = '艾莉丝草莓园（QQ群 1043654459）';
 
   static const String balanceApiUrl =
       'https://api.ailisi.uk/api/public/key-inspect';
