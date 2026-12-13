@@ -9,11 +9,13 @@ class ErisTtsSync {
   static Future<void> syncWithApiKey(
     SettingsProvider settings,
     String rawApiKey, {
+    String? baseUrl,
     bool selectIfUnset = true,
   }) async {
     final apiKey = rawApiKey.trim();
     if (apiKey.isEmpty) return;
 
+    final effectiveBaseUrl = ErisBrand.normalizedBaseUrl(baseUrl);
     final current = List<TtsServiceOptions>.from(settings.ttsServices);
     final existingIdx = current.indexWhere(
       (s) => s.id == ErisBrand.ttsServiceId,
@@ -23,7 +25,7 @@ class ErisTtsSync {
       enabled: true,
       name: ErisBrand.ttsServiceName,
       apiKey: apiKey,
-      baseUrl: ErisBrand.apiBaseUrl,
+      baseUrl: effectiveBaseUrl,
       model: ErisBrand.ttsModelId,
       voice: ErisBrand.ttsDefaultVoice,
     );
@@ -31,6 +33,7 @@ class ErisTtsSync {
     if (existingIdx >= 0) {
       final existing = current[existingIdx];
       if (existing is OpenAiTtsOptions &&
+          existing.name == erisTts.name &&
           existing.apiKey == erisTts.apiKey &&
           existing.baseUrl == erisTts.baseUrl &&
           existing.model == erisTts.model) {

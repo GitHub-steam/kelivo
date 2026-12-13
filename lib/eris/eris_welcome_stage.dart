@@ -101,6 +101,9 @@ class _ErisWelcomeStageState extends State<ErisWelcomeStage> {
           apiKey: raw,
           baseUrl: effectiveBaseUrl,
           models: syncedModels,
+          modelOverrides: ErisBrand.mergeDefaultModelOverrides(
+            cfg.modelOverrides,
+          ),
           balanceEnabled: true,
           balanceMethod: 'POST',
           balanceApiPath: ErisBrand.balanceApiUrl,
@@ -109,7 +112,11 @@ class _ErisWelcomeStageState extends State<ErisWelcomeStage> {
           balanceRefreshOnReply: true,
         ),
       );
-      await ErisTtsSync.syncWithApiKey(settings, raw);
+      await ErisTtsSync.syncWithApiKey(
+        settings,
+        raw,
+        baseUrl: effectiveBaseUrl,
+      );
       if (settings.currentModelProvider == null ||
           settings.currentModelId == null ||
           (syncedFromServer &&
@@ -234,7 +241,7 @@ class _ErisWelcomeStageState extends State<ErisWelcomeStage> {
               ),
               const SizedBox(height: 5),
               Text(
-                '1 元 = 10 🍓 · 0.1 🍓 起超值按次特惠 · 抗截断自动续接',
+                '1 元 = 1 🍓 · 0.01 🍓 起超值按次特惠 · 抗截断自动续接',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 12.5,
@@ -279,7 +286,7 @@ class _ErisWelcomeStageState extends State<ErisWelcomeStage> {
                       _guideStepRow(
                         context,
                         step: '1',
-                        title: '领 20 🍓 新人试吃',
+                        title: '领 2 🍓 新人试吃',
                         subtitle:
                             '加 Q 群 ${ErisBrand.qqGroupNumber} 发 @艾莉丝ovo 领码注册并绑定',
                         actionLabel: '复制群号',

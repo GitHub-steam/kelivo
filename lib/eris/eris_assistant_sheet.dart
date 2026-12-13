@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/providers/settings_provider.dart';
+import '../features/settings/pages/mobile_background_settings_page.dart';
 import '../icons/lucide_adapter.dart';
 import '../shared/widgets/snackbar.dart';
 import '../theme/app_font_weights.dart';
@@ -198,6 +199,9 @@ class _ErisAssistantContentState extends State<_ErisAssistantContent> {
         apiKey: raw,
         baseUrl: effectiveBaseUrl,
         models: syncedModels,
+        modelOverrides: ErisBrand.mergeDefaultModelOverrides(
+          current.modelOverrides,
+        ),
         balanceEnabled: true,
         balanceMethod: 'POST',
         balanceApiPath: ErisBrand.balanceApiUrl,
@@ -206,7 +210,11 @@ class _ErisAssistantContentState extends State<_ErisAssistantContent> {
         balanceRefreshOnReply: true,
       );
       await settings.setProviderConfig(ErisBrand.providerKey, updated);
-      await ErisTtsSync.syncWithApiKey(settings, raw);
+      await ErisTtsSync.syncWithApiKey(
+        settings,
+        raw,
+        baseUrl: effectiveBaseUrl,
+      );
       if (settings.currentModelProvider == null ||
           settings.currentModelId == null ||
           (syncedFromServer &&
@@ -265,7 +273,12 @@ class _ErisAssistantContentState extends State<_ErisAssistantContent> {
       );
       await settings.setProviderConfig(
         ErisBrand.providerKey,
-        current.copyWith(models: fetched),
+        current.copyWith(
+          models: fetched,
+          modelOverrides: ErisBrand.mergeDefaultModelOverrides(
+            current.modelOverrides,
+          ),
+        ),
       );
       if (!mounted) return;
       setState(() => _syncingModels = false);
@@ -283,6 +296,56 @@ class _ErisAssistantContentState extends State<_ErisAssistantContent> {
       });
       showAppSnackBar(context, message: msg, type: NotificationType.error);
     }
+  }
+
+  Future<void> _switchGatewayLine(bool useCnDirect) async {
+    final settings = context.read<SettingsProvider>();
+    final current = settings.getProviderConfig(
+      ErisBrand.providerKey,
+      defaultName: ErisBrand.providerKey,
+    );
+    final targetBaseUrl = useCnDirect
+        ? ErisBrand.cnApiBaseUrl
+        : ErisBrand.apiBaseUrl;
+    if (ErisBrand.normalizedBaseUrl(current.baseUrl) == targetBaseUrl) {
+      return;
+    }
+    await settings.setProviderConfig(
+      ErisBrand.providerKey,
+      current.copyWith(
+        baseUrl: targetBaseUrl,
+        modelOverrides: ErisBrand.mergeDefaultModelOverrides(
+          current.modelOverrides,
+        ),
+        balanceApiPath: ErisBrand.balanceApiUrl,
+        balanceResultPath: ErisBrand.balanceResultPath,
+      ),
+    );
+    if (current.apiKey.trim().isNotEmpty) {
+      await ErisTtsSync.syncWithApiKey(
+        settings,
+        current.apiKey,
+        baseUrl: targetBaseUrl,
+      );
+    }
+    if (!mounted) return;
+    showAppSnackBar(
+      context,
+      message: useCnDirect
+          ? '已切至国内免梯专线（cn.ailisi.uk:2053），关梯子直连更稳'
+          : '已切回主站默认线路（api.ailisi.uk）',
+      type: NotificationType.success,
+    );
+  }
+
+  Future<void> _openBackgroundKeepAlive() async {
+    final nav = Navigator.of(context);
+    await nav.maybePop();
+    await nav.push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => const MobileBackgroundSettingsPage(),
+      ),
+    );
   }
 
   Future<void> _openUrl(String url, {bool externalOnly = false}) {
@@ -369,7 +432,7 @@ class _ErisAssistantContentState extends State<_ErisAssistantContent> {
                     Text(
                       _snapshot?.maskedKey.isNotEmpty == true
                           ? '${_snapshot!.maskedKey} · ${_snapshot!.statusLabel}'
-                          : '1 元 = 10 🍓 · 0.1 🍓 起超值按次特惠 & 抗截断续接',
+                          : '1 元 = 1 🍓 · 0.01 🍓 起超值按次特惠 & 抗截断续接',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -469,6 +532,75 @@ class _ErisAssistantContentState extends State<_ErisAssistantContent> {
             const SizedBox(height: 12),
           ],
 
+          // 接入线路一键切换（主站默认 / 国内免梯专线）
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: cs.surfaceContainerHighest.withValues(
+                alpha: isDark ? 0.30 : 0.42,
+              ),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: cs.outlineVariant.withValues(alpha: 0.28),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Lucide.Globe, size: 15, color: cs.primary),
+                    const SizedBox(width: 6),
+                    Text(
+                      '网关线路切换',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: AppFontWeights.semibold,
+                        color: cs.onSurface,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      ErisBrand.isCnDirectLine(cfg.baseUrl)
+                          ? '当前：国内免梯专线'
+                          : '当前：主站默认',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: cs.primary,
+                        fontWeight: AppFontWeights.medium,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _lineOptionButton(
+                        context,
+                        title: '主站默认',
+                        subtitle: '正常地区优先',
+                        selected: !ErisBrand.isCnDirectLine(cfg.baseUrl),
+                        onTap: () => _switchGatewayLine(false),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _lineOptionButton(
+                        context,
+                        title: '国内免梯专线',
+                        subtitle: '福建/校园网/易断连',
+                        selected: ErisBrand.isCnDirectLine(cfg.baseUrl),
+                        onTap: () => _switchGatewayLine(true),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+
           // 快捷操作按钮行
           Wrap(
             spacing: 8,
@@ -495,6 +627,13 @@ class _ErisAssistantContentState extends State<_ErisAssistantContent> {
                       ? '同步模型中...'
                       : '同步模型 (${cfg.models.length})',
                   onTap: () => _syncModels(cfg.apiKey, cfg.baseUrl),
+                ),
+              if (!_isDesktopPlatform)
+                _quickChip(
+                  context,
+                  icon: Lucide.Shield,
+                  label: '后台保活防断流',
+                  onTap: _openBackgroundKeepAlive,
                 ),
               _quickChip(
                 context,
@@ -593,7 +732,7 @@ class _ErisAssistantContentState extends State<_ErisAssistantContent> {
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 4),
                         child: Text(
-                          '还没有令牌？前往官网拿 sk- 令牌（绑 Q 群领 20 🍓）→',
+                          '还没有令牌？前往官网拿 sk- 令牌（绑 Q 群领 2 🍓）→',
                           style: TextStyle(
                             fontSize: 12,
                             color: cs.primary,
@@ -702,6 +841,61 @@ class _ErisAssistantContentState extends State<_ErisAssistantContent> {
                 ),
           ],
         ],
+      ),
+    );
+  }
+
+  Widget _lineOptionButton(
+    BuildContext context, {
+    required String title,
+    required String subtitle,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected
+              ? cs.primary.withValues(alpha: isDark ? 0.20 : 0.12)
+              : cs.surface.withValues(alpha: isDark ? 0.55 : 0.85),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: selected
+                ? cs.primary.withValues(alpha: 0.55)
+                : cs.outlineVariant.withValues(alpha: 0.25),
+            width: selected ? 1.1 : 0.8,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: AppFontWeights.semibold,
+                color: selected ? cs.primary : cs.onSurface,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                color: cs.onSurface.withValues(alpha: 0.62),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

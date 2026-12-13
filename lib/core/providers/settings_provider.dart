@@ -1780,6 +1780,52 @@ class SettingsProvider extends ChangeNotifier {
           '${ErisBrand.providerKey}::${ErisBrand.defaultModelId}',
         );
       }
+    } else {
+      // 老版本升级迁移：统一将余额路径切至 1:1 计费并补全 Gemini 4/3.8/3.1 推理能力声明。
+      var migratedEris = false;
+      for (final entry in _providerConfigs.entries.toList()) {
+        if (!ErisBrand.isErisProvider(entry.key)) continue;
+        final saved = entry.value;
+        final mergedOverrides = ErisBrand.mergeDefaultModelOverrides(
+          saved.modelOverrides,
+        );
+        final needsBalancePathFix =
+            (saved.balanceResultPath ?? '').trim() ==
+            ErisBrand.legacyBalanceResultPath;
+        final needsOverrides =
+            mergedOverrides.length != saved.modelOverrides.length;
+        final nextModels = List<String>.from(saved.models);
+        var modelsChanged = false;
+        if (nextModels.remove('gemini-3.7-flash-once')) {
+          modelsChanged = true;
+        }
+        if (nextModels.contains('gemini-4-argon-once') &&
+            !nextModels.contains('gemini-3.1-pro-preview-once')) {
+          final idx = nextModels.indexOf('gemini-4-neon-once');
+          if (idx >= 0) {
+            nextModels.insert(idx, 'gemini-3.1-pro-preview-once');
+          } else {
+            nextModels.add('gemini-3.1-pro-preview-once');
+          }
+          modelsChanged = true;
+        }
+        if (needsBalancePathFix || needsOverrides || modelsChanged) {
+          _providerConfigs[entry.key] = saved.copyWith(
+            balanceResultPath: needsBalancePathFix
+                ? ErisBrand.balanceResultPath
+                : saved.balanceResultPath,
+            modelOverrides: mergedOverrides,
+            models: nextModels,
+          );
+          migratedEris = true;
+        }
+      }
+      if (migratedEris) {
+        final migratedConfigs = _providerConfigs.map(
+          (key, config) => MapEntry(key, config.toJson()),
+        );
+        await prefs.setString(_providerConfigsKey, jsonEncode(migratedConfigs));
+      }
     }
 
     final kelivo = _providerConfigs['KelivoIN'];
@@ -3858,7 +3904,13 @@ class SettingsProvider extends ChangeNotifier {
       final map = _providerConfigs.map((k, v) => MapEntry(k, v.toJson()));
       await _preferences.setString(_providerConfigsKey, jsonEncode(map));
       if (ErisBrand.isErisProvider(key) && config.apiKey.trim().isNotEmpty) {
-        unawaited(ErisTtsSync.syncWithApiKey(this, config.apiKey));
+        unawaited(
+          ErisTtsSync.syncWithApiKey(
+            this,
+            config.apiKey,
+            baseUrl: config.baseUrl,
+          ),
+        );
       }
     } catch (_) {
       if (identical(_providerConfigs[key], config)) {
@@ -8381,7 +8433,7 @@ class ProviderConfig {
         chatPath: '/chat/completions',
         useResponseApi: false,
         models: ErisBrand.defaultModels,
-        modelOverrides: const {},
+        modelOverrides: ErisBrand.defaultModelOverrides,
         avatarType: 'icon',
         avatarValue: ErisBrand.providerIconAsset,
         proxyEnabled: false,

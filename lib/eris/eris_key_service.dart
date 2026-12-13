@@ -111,7 +111,8 @@ class ErisKeyService {
 
     final rawQpu = data['quota_per_unit'];
     final qpu = rawQpu is num && rawQpu > 0 ? rawQpu.toDouble() : 500000.0;
-    final perBerry = qpu / 10.0;
+    // 1 元 = 1 🍓（quota_per_unit = 500000 即对应 1 🍓）
+    final perBerry = qpu;
 
     final rawRemain = data['remain_quota'];
     final rawUsed = data['used_quota'];
